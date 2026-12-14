@@ -13,13 +13,30 @@
         <span class="brand-mark">R</span>
         <span>RAG <span class="brand-light">Learning Lab</span></span>
       </a>
-      <div id="service-status" class="service-status" aria-live="polite">
-        <span class="status-dot"></span>
-        Checking local services
+      <div class="topbar-actions">
+        <div id="service-status" class="service-status" aria-live="polite">
+          <span class="status-dot"></span>
+          Checking local services
+        </div>
+        <button id="logout-button" class="text-button hidden" type="button">Sign out</button>
       </div>
     </header>
 
-    <main>
+    <section id="auth-gate" class="auth-gate hidden" aria-labelledby="auth-heading">
+      <div class="panel auth-card">
+        <p class="eyebrow">Protected workspace</p>
+        <h1 id="auth-heading" class="auth-title">Sign in to continue</h1>
+        <p class="intro-copy">This RAG Learning Lab instance is password-protected. Enter the access password to view documents and run queries.</p>
+        <form id="login-form" class="auth-form">
+          <label for="auth-password">Access password</label>
+          <input id="auth-password" type="password" autocomplete="current-password" placeholder="Enter password" required>
+          <button id="login-button" class="primary-button" type="submit">Unlock workspace <span>→</span></button>
+        </form>
+        <div id="auth-error" class="inline-message error-message" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <main id="app-main">
       <section class="intro">
         <div>
           <p class="eyebrow">A hands-on retrieval-augmented generation workspace</p>

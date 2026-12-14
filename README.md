@@ -49,6 +49,8 @@ Set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, defaulting to `gemini-2.5-f
    - `GEMINI_API_KEY`: your Google AI Studio Gemini API key
    - `GEMINI_MODEL`: `gemini-2.5-flash` (optional override)
    - `LLM_PROVIDER`: `gemini` (or `auto`)
+   - `APP_PASSWORD`: strong password to lock the website, `/api/*` endpoints, and `/docs` behind a sign-in screen
+   - `APP_SESSION_SECRET`: random secret used to sign `HttpOnly` session cookies (`render.yaml` auto-generates this on Render)
    - `RAG_DATA_DIR`: `/data`
 4. Mount a **persistent volume/disk** at `/data` so uploaded files, the cached FastEmbed model, `catalog.sqlite3`, and `chroma/` survive restarts/redeploys. At least 1–2 GB of RAM is recommended for FastEmbed + ChromaDB.
 

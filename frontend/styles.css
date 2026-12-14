@@ -59,6 +59,14 @@ button { cursor: pointer; }
 
 .brand-light { color: #6d7770; font-weight: 500; }
 .service-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.topbar-actions { display: flex; align-items: center; gap: 12px; }
+.auth-gate { max-width: 460px; margin: 72px auto; padding: 0 20px; }
+.auth-card { padding: 28px; }
+.auth-title { margin-bottom: 10px; font-size: 26px; letter-spacing: -0.8px; }
+.auth-form { display: grid; gap: 12px; margin-top: 18px; }
+.auth-form label { color: #525d56; font-size: 11px; font-weight: 600; }
+.auth-form input { width: 100%; padding: 10px 12px; border: 1px solid #d9ddd5; border-radius: 9px; background: #fbfcfa; color: var(--ink); }
+.auth-form .primary-button { margin: 4px 0 0; justify-self: start; }
 .status-dot, .local-badge span { width: 8px; height: 8px; border-radius: 50%; background: #d0a450; }
 .service-status.ready .status-dot { background: #57a677; box-shadow: 0 0 0 3px #57a67720; }
 

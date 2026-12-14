@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,6 +17,7 @@ from .extraction import extract_document
 from .generation import GenerationUnavailable, OllamaGenerator, create_generator
 from .ingestion import DocumentIngestor, IngestionError
 from .retrieval import RetrievalService
+from .security import SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, AuthManager
 from .vector_store import VectorStore
 
 
@@ -39,6 +40,20 @@ class ChunkExperimentRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
+class LoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=512)
+    username: str | None = Field(default=None, max_length=128)
+
+
+PUBLIC_API_PATHS = {
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/login",
+    "/api/auth/logout",
+}
+PROTECTED_DOCS_PATHS = {"/docs", "/redoc", "/openapi.json"}
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     settings.prepare()
@@ -49,11 +64,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     retrieval = RetrievalService(embedder, store, settings)
     experiment_service = ChunkExperimentService(embedder, retrieval, catalog)
     generator = create_generator(settings)
+    auth = AuthManager(settings)
+    docs_enabled = settings.expose_api_docs or not settings.auth_enabled
 
-    app = FastAPI(title="RAG Learning Lab", version="2.0.0")
+    app = FastAPI(
+        title="RAG Learning Lab",
+        version="2.0.0",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
     app.state.settings = settings
     app.state.catalog = catalog
     app.state.store = store
+    app.state.auth = auth
+
+    @app.middleware("http")
+    async def security_and_auth_middleware(request: Request, call_next):
+        path = request.url.path
+        requires_auth = auth.enabled and (
+            (path.startswith("/api/") and path not in PUBLIC_API_PATHS)
+            or (docs_enabled and path in PROTECTED_DOCS_PATHS)
+        )
+        if requires_auth and not auth.is_authenticated(request):
+            response = JSONResponse(
+                status_code=401,
+                content={"detail": "Authentication required"},
+            )
+        else:
+            response = await call_next(request)
+
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        if path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     def get_document_record(document_id: str) -> dict | None:
         record = catalog.get_document(document_id)
@@ -175,6 +224,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health():
         return {"status": "ok"}
 
+    @app.get("/api/auth/status")
+    def auth_status(request: Request):
+        return {
+            "auth_enabled": auth.enabled,
+            "authenticated": auth.is_authenticated(request),
+        }
+
+    @app.post("/api/auth/login")
+    def auth_login(payload: LoginRequest, request: Request):
+        if not auth.enabled:
+            return {"auth_enabled": False, "authenticated": True}
+        client_ip = auth.client_key(request)
+        retry_after = auth.rate_limiter.retry_after(client_ip)
+        if retry_after > 0:
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+                content={
+                    "detail": f"Too many login attempts. Try again in {retry_after} seconds."
+                },
+            )
+        if not auth.verify_credentials(payload.password, username=payload.username):
+            auth.rate_limiter.record_failure(client_ip)
+            raise HTTPException(status_code=401, detail="Invalid password.")
+        auth.rate_limiter.reset(client_ip)
+        token = auth.create_session_token()
+        response = JSONResponse({"auth_enabled": True, "authenticated": True})
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            max_age=SESSION_TTL_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=auth.is_https_request(request),
+            path="/",
+        )
+        return response
+
+    @app.post("/api/auth/logout")
+    def auth_logout():
+        response = JSONResponse({"auth_enabled": auth.enabled, "authenticated": False})
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+        return response
+
     @app.get("/api/status")
     def get_status():
         llm_status = generator.status()
@@ -193,7 +286,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 **llm_status,
             },
             "embedding_model": embedder.model_name,
-            "data_dir": str(settings.data_dir),
+            "data_dir": "protected server storage" if auth.enabled else str(settings.data_dir),
             "vector_collection": store.collection_name,
             "vector_record_count": store.count(),
             "chunk_size": settings.chunk_size,

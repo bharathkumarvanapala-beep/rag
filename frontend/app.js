@@ -16,6 +16,9 @@ let currentVectorTotal = 0;
 async function api(url, options = {}) {
   const response = await fetch(url, options);
   const payload = await response.json().catch(() => ({}));
+  if (response.status === 401 && url !== "/api/auth/login") {
+    showAuthGate("Session expired. Sign in again.");
+  }
   if (!response.ok) {
     const error = new Error(
       typeof payload.detail === "string"
@@ -27,6 +30,23 @@ async function api(url, options = {}) {
     throw error;
   }
   return payload;
+}
+
+function showAuthGate(message = "") {
+  $("#auth-gate").classList.remove("hidden");
+  $("#app-main").classList.add("hidden");
+  $("#logout-button").classList.add("hidden");
+  $("#service-status").classList.remove("ready");
+  $("#service-status").lastChild.textContent = " Protected · sign in required";
+  $("#auth-error").textContent = message;
+  $("#auth-password").focus();
+}
+
+function hideAuthGate(authEnabled) {
+  $("#auth-gate").classList.add("hidden");
+  $("#app-main").classList.remove("hidden");
+  $("#logout-button").classList.toggle("hidden", !authEnabled);
+  $("#auth-error").textContent = "";
 }
 
 function showError(target, error) {
@@ -1001,11 +1021,48 @@ dropZone.addEventListener("drop", async (event) => {
   if (file) await upload(file);
 });
 
+$("#login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("#login-button");
+  const passwordInput = $("#auth-password");
+  button.disabled = true;
+  $("#auth-error").textContent = "";
+  try {
+    const auth = await api("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: passwordInput.value }),
+    });
+    passwordInput.value = "";
+    hideAuthGate(auth.auth_enabled);
+    await loadWorkspace();
+  } catch (error) {
+    $("#auth-error").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("#logout-button").addEventListener("click", async () => {
+  await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+  showAuthGate();
+});
+
+async function loadWorkspace() {
+  await Promise.all([loadStatus(), loadDocuments(), loadArchitecture()]);
+  await loadLatestOperation();
+  await refreshVectorStore();
+}
+
 async function initialize() {
   try {
-    await Promise.all([loadStatus(), loadDocuments(), loadArchitecture()]);
-    await loadLatestOperation();
-    await refreshVectorStore();
+    const auth = await api("/api/auth/status");
+    if (auth.auth_enabled && !auth.authenticated) {
+      showAuthGate();
+      return;
+    }
+    hideAuthGate(auth.auth_enabled);
+    await loadWorkspace();
   } catch (error) {
     showError(uploadMessage, error);
     $("#service-status").lastChild.textContent = ` ${error.message}`;

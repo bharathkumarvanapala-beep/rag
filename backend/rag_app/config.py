@@ -34,11 +34,26 @@ class Settings:
             "https://generativelanguage.googleapis.com/v1beta",
         )
     )
+    app_username: str = field(
+        default_factory=lambda: os.getenv("APP_USERNAME", "admin").strip() or "admin"
+    )
+    app_password: str = field(default_factory=lambda: os.getenv("APP_PASSWORD", ""))
+    app_session_secret: str = field(
+        default_factory=lambda: os.getenv("APP_SESSION_SECRET", "")
+    )
+    expose_api_docs: bool = field(
+        default_factory=lambda: os.getenv("EXPOSE_API_DOCS", "").strip().lower()
+        in {"1", "true", "yes"}
+    )
     max_upload_bytes: int = 25 * 1024 * 1024
     chunk_size: int = 800
     chunk_overlap: int = 120
     retrieval_limit: int = 5
     max_cosine_distance: float = 0.75
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.app_password)
 
     @property
     def active_llm_provider(self) -> str:
