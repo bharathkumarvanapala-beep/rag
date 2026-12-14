@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: rag-learning-lab
+    runtime: docker
+    plan: standard
+    healthCheckPath: /api/health
+    envVars:
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RAG_DATA_DIR
+        value: /data
+    disk:
+      name: rag-data
+      mountPath: /data
+      sizeGB: 5

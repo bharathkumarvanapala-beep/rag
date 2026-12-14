@@ -1,0 +1,28 @@
+RAG Learning Guide
+
+What is retrieval-augmented generation?
+Retrieval-augmented generation, or RAG, is a way to let a language model answer using information from a collection of documents. A typical RAG system first retrieves relevant passages, then places those passages in a prompt for a language model. Retrieval and generation are separate steps: a system can search documents even when its language model is unavailable.
+
+How documents become searchable
+The ingestion pipeline extracts text from an uploaded file. It divides the extracted text into chunks because embedding models and language models work with bounded input sizes. Chunk size controls how many characters are kept in a passage. Overlap repeats some characters at the boundary between neighboring chunks. A little overlap can keep a sentence or idea together when it crosses a boundary, but too much overlap stores redundant text.
+
+What is an embedding?
+An embedding model converts text into a list of numbers called a vector. Texts with related meaning often have vectors that point in similar directions. This project uses the all-MiniLM-L6-v2 sentence embedding model through FastEmbed. The model used for embeddings is separate from the language model used to write an answer.
+
+What is a vector database?
+A vector database stores vectors together with their source text and metadata. This project stores records in a persistent ChromaDB collection. Each stored chunk has a document ID, a chunk ID, the source filename, character offsets, and its vector. The metadata helps trace a retrieved passage back to its original document.
+
+How retrieval ranking works
+The question is embedded using the same embedding model. ChromaDB compares the question vector with stored chunk vectors and returns the nearest records. This project uses cosine distance: a smaller distance means the vectors are closer. A distance is a ranking measure, not a probability or a confidence percentage. Top-K controls how many nearest records are returned.
+
+How answer generation works
+When Ollama is available, the application sends the question and relevant retrieved passages to a local language model. The prompt asks the model to answer only from those passages and cite their filename, document ID, and chunk ID. The model can still make mistakes, so inspect the returned source passages. When no relevant passages are retrieved, the application does not ask the model to guess.
+
+Experiments to try
+1. Upload this guide and inspect its extracted text and chunks.
+2. Compare chunk sizes such as 250 and 800 characters while keeping overlap at 40. Notice how the number of passages and their boundaries change.
+3. Keep the chunk settings fixed and change Top-K from 1 to 5. Compare which passages retrieval returns.
+4. Ask a question answered by this guide, then ask for a fact that is not in it. Inspect the sources and the no-relevant-information response.
+5. Compare a question that uses words from a passage with one that expresses the same idea differently. Embeddings can retrieve related meaning, but retrieval is not guaranteed to find the right passage.
+
+This guide is sample learning material, not a record of runtime results. All vector values, rankings, processing times, and answers shown by the application are produced by actual operations on the documents you upload.

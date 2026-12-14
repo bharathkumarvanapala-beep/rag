@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f4ef">
+    <title>RAG Learning Lab</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark">R</span>
+        <span>RAG <span class="brand-light">Learning Lab</span></span>
+      </a>
+      <div id="service-status" class="service-status" aria-live="polite">
+        <span class="status-dot"></span>
+        Checking local services
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">A hands-on retrieval-augmented generation workspace</p>
+          <h1>See how your answers<br><span>come together.</span></h1>
+          <p class="intro-copy">Add your own documents, trace what retrieval finds, and inspect the sources behind every response.</p>
+        </div>
+        <div class="intro-note">
+          <span class="note-icon">↳</span>
+          <p><strong>Learning mode</strong><br>Retrieval and source inspection work even without an LLM. Answers use local Ollama or Google Gemini when configured.</p>
+        </div>
+      </section>
+
+      <section class="pipeline panel" aria-labelledby="pipeline-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Under the hood</p>
+            <h2 id="pipeline-heading">The RAG pipeline</h2>
+          </div>
+          <span class="section-hint">Follow the path from file to answer</span>
+        </div>
+        <div class="pipeline-steps">
+          <article class="pipeline-step">
+            <span class="step-number">01</span>
+            <span class="step-icon">↥</span>
+            <h3>Ingest</h3>
+            <p>Upload a PDF, text, or Markdown file.</p>
+          </article>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <article class="pipeline-step">
+            <span class="step-number">02</span>
+            <span class="step-icon">▤</span>
+            <h3>Extract &amp; chunk</h3>
+            <p>Read text, then split it into overlapping passages.</p>
+          </article>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <article class="pipeline-step">
+            <span class="step-number">03</span>
+            <span class="step-icon">⌘</span>
+            <h3>Embed &amp; store</h3>
+            <p>Encode passages and persist vectors in ChromaDB.</p>
+          </article>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <article class="pipeline-step">
+            <span class="step-number">04</span>
+            <span class="step-icon">⌕</span>
+            <h3>Retrieve</h3>
+            <p>Find the closest passages for your question.</p>
+          </article>
+          <span class="step-arrow" aria-hidden="true">→</span>
+          <article class="pipeline-step">
+            <span class="step-number">05</span>
+            <span class="step-icon">✳</span>
+            <h3>Generate</h3>
+            <p>Ask the configured LLM (Ollama or Gemini) to answer from retrieved sources.</p>
+          </article>
+        </div>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="panel documents-panel" aria-labelledby="documents-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Your knowledge base</p>
+              <h2 id="documents-heading">Documents <span id="document-count" class="count-pill">0</span></h2>
+            </div>
+            <button id="refresh-documents" class="icon-button" title="Refresh documents" aria-label="Refresh documents">↻</button>
+          </div>
+          <label id="drop-zone" class="drop-zone">
+            <input id="file-input" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown">
+            <span class="upload-icon">↑</span>
+            <span class="drop-title">Drop a document or <span>browse files</span></span>
+            <span class="drop-hint">PDF, TXT, or Markdown · up to 25 MB</span>
+          </label>
+          <div class="ingestion-settings">
+            <label>Chunk size <input id="upload-chunk-size" type="number" min="50" max="4000" value="800"></label>
+            <label>Overlap <input id="upload-overlap" type="number" min="0" max="3999" value="120"></label>
+            <button id="load-sample" class="text-button sample-button" type="button">Add learning sample</button>
+          </div>
+          <div id="upload-message" class="inline-message" aria-live="polite"></div>
+          <div id="documents-list" class="documents-list">
+            <div class="empty-state">No documents yet. Upload one to start exploring.</div>
+          </div>
+          <p class="storage-note"><span>●</span> Documents and the vector database are stored locally, separately from application code.</p>
+        </section>
+
+        <section class="panel playground-panel" aria-labelledby="playground-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Ask &amp; inspect</p>
+              <h2 id="playground-heading">RAG Playground</h2>
+            </div>
+            <span class="local-badge"><span></span> Local</span>
+          </div>
+          <form id="query-form">
+            <label for="question">Question or search phrase</label>
+            <textarea id="question" rows="3" maxlength="4000" placeholder="What does my document say about…?" required></textarea>
+            <div class="query-controls">
+              <label for="document-filter">Search in</label>
+              <select id="document-filter">
+                <option value="">All documents</option>
+              </select>
+              <label for="top-k">Top-K</label>
+              <select id="top-k">
+                <option value="1">1</option>
+                <option value="3">3</option>
+                <option value="5" selected>5</option>
+                <option value="8">8</option>
+                <option value="10">10</option>
+              </select>
+              <button id="query-button" class="primary-button" type="submit">Run pipeline <span>→</span></button>
+            </div>
+          </form>
+          <div id="query-error" class="inline-message error-message" aria-live="polite"></div>
+          <div id="answer-panel" class="answer-panel hidden" aria-live="polite"></div>
+          <div class="explain-note">
+            <span>ⓘ</span>
+            <p>Distances are raw cosine-distance values: <strong>lower means closer</strong>. They are not confidence percentages.</p>
+          </div>
+        </section>
+      </div>
+
+      <section class="learning-studio panel" aria-labelledby="studio-heading">
+        <div class="section-heading studio-heading">
+          <div>
+            <p class="eyebrow">Observe real operations</p>
+            <h2 id="studio-heading">RAG Observation Studio</h2>
+          </div>
+          <span class="section-hint">Select a stage to inspect its actual inputs and outputs</span>
+        </div>
+        <nav id="explorer-tabs" class="explorer-tabs" role="tablist" aria-label="RAG explorers">
+          <button role="tab" aria-selected="true" data-explorer="architecture">Architecture</button>
+          <button role="tab" aria-selected="false" data-explorer="documents">Documents</button>
+          <button role="tab" aria-selected="false" data-explorer="chunks">Chunks</button>
+          <button role="tab" aria-selected="false" data-explorer="embeddings">Embeddings</button>
+          <button role="tab" aria-selected="false" data-explorer="vectors">Vector DB</button>
+          <button role="tab" aria-selected="false" data-explorer="retrieval">Retrieval</button>
+          <button role="tab" aria-selected="false" data-explorer="llm">LLM</button>
+          <button role="tab" aria-selected="false" data-explorer="monitor">Pipeline</button>
+          <button role="tab" aria-selected="false" data-explorer="experiments">Experiments</button>
+        </nav>
+
+        <section class="explorer-view active" data-explorer-view="architecture" role="tabpanel">
+          <div class="explorer-intro">
+            <h3>Architecture Explorer</h3>
+            <p>These are the components currently configured by the backend. Select a component to see what enters it and what it produces.</p>
+          </div>
+          <div id="architecture-components" class="architecture-components"></div>
+          <div id="architecture-detail" class="inspector-card muted-card">Loading live architecture…</div>
+          <div id="architecture-connections" class="connection-list"></div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="documents" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Document Inspector</h3>
+            <p>Inspect extracted text and file metadata persisted by ingestion. For scanned PDFs, no selectable text means extraction needs OCR first.</p>
+          </div>
+          <div class="explorer-toolbar">
+            <label for="document-inspector-select">Document</label>
+            <select id="document-inspector-select"><option value="">Select a document</option></select>
+            <a id="source-file-link" class="text-button disabled-link" href="#" aria-disabled="true">Original file</a>
+          </div>
+          <div id="document-metadata" class="metadata-grid"></div>
+          <div class="subheading-row">
+            <h4>Extracted text</h4>
+            <span id="extracted-text-count" class="section-hint"></span>
+          </div>
+          <pre id="document-extracted-text" class="text-inspector">Choose a document to inspect its extracted text.</pre>
+          <button id="load-more-text" class="text-button hidden" type="button">Load next text section</button>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="chunks" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Chunk Explorer</h3>
+            <p>Chunk boundaries refer to character positions in the extracted text. Overlap is the shared character range with the previous chunk.</p>
+          </div>
+          <div class="explorer-toolbar">
+            <label for="chunk-document-select">Document</label>
+            <select id="chunk-document-select"><option value="">Select a document</option></select>
+            <button id="chunk-prev" class="icon-button" type="button" aria-label="Previous chunks">←</button>
+            <button id="chunk-next" class="icon-button" type="button" aria-label="Next chunks">→</button>
+            <span id="chunk-page-status" class="section-hint"></span>
+          </div>
+          <div id="chunk-list" class="chunk-explorer-list"></div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="embeddings" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Embedding Explorer</h3>
+            <p>Each preview below is read from the stored ChromaDB vector. Values are real model output; only the first 12 dimensions are shown by default.</p>
+          </div>
+          <div class="explorer-toolbar">
+            <label for="embedding-document-select">Document</label>
+            <select id="embedding-document-select"><option value="">Select a document</option></select>
+          </div>
+          <div id="embedding-summary" class="metadata-grid"></div>
+          <div id="embedding-vectors" class="vector-explorer-list"></div>
+          <div id="query-embedding-card" class="inspector-card muted-card">Run a query to inspect its actual query embedding.</div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="vectors" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Vector Database Explorer</h3>
+            <p>Browse real collection records, IDs, metadata, source text, and stored vector previews.</p>
+          </div>
+          <div id="vector-summary" class="metadata-grid"></div>
+          <div class="explorer-toolbar">
+            <button id="vector-prev" class="icon-button" type="button" aria-label="Previous records">←</button>
+            <button id="vector-next" class="icon-button" type="button" aria-label="Next records">→</button>
+            <span id="vector-page-status" class="section-hint"></span>
+          </div>
+          <div id="vector-records" class="vector-explorer-list"></div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="retrieval" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Retrieval Explorer</h3>
+            <p>Run a question in the playground above. This view shows the original query vector, Top-K, ranking order, and raw cosine distances from ChromaDB.</p>
+          </div>
+          <div id="retrieval-summary" class="metadata-grid"></div>
+          <div id="retrieval-vector" class="inspector-card muted-card">No query has been run yet.</div>
+          <div id="retrieval-results" class="source-explorer-list"></div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="llm" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>LLM Inspector</h3>
+            <p>When relevant context exists, inspect the exact prepared payload and whether it was sent to the configured LLM. A prepared-but-unsent request is not presented as a generated answer.</p>
+          </div>
+          <div id="llm-summary" class="metadata-grid"></div>
+          <div id="llm-inspector" class="inspector-card muted-card">No query has been run yet.</div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="monitor" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Pipeline Monitor</h3>
+            <p>Latest persisted operation. Expand any stage to answer: what entered, what processing happened, and what came out?</p>
+          </div>
+          <div id="pipeline-operation" class="section-hint"></div>
+          <div id="pipeline-monitor" class="pipeline-monitor-list"></div>
+        </section>
+
+        <section class="explorer-view" data-explorer-view="experiments" role="tabpanel" hidden>
+          <div class="explorer-intro">
+            <h3>Beginner Experiments</h3>
+            <p>Change chunk size, overlap, and Top-K. Preview chunks are embedded and ranked by the real model but are not written to your persistent index.</p>
+          </div>
+          <div class="experiment-guide">
+            <strong>Try this sequence</strong>
+            <ol>
+              <li>Add the sample guide from the Documents panel.</li>
+              <li>Compare chunk size 250 / overlap 40 with the stored chunk settings.</li>
+              <li>Change Top-K and compare the ranked source passages.</li>
+              <li>Ask a question not covered by the guide and inspect retrieval.</li>
+            </ol>
+          </div>
+          <div class="experiment-controls">
+            <label>Document<select id="experiment-document-select"><option value="">Select a document</option></select></label>
+            <label>Question<input id="experiment-question" type="text" value="What does overlap do in chunking?"></label>
+            <div class="experiment-numbers">
+              <label>Preview chunk size<input id="experiment-chunk-size" type="number" min="50" max="4000" value="250"></label>
+              <label>Preview overlap<input id="experiment-overlap" type="number" min="0" max="3999" value="40"></label>
+              <label>Top-K<select id="experiment-top-k"><option>1</option><option>3</option><option selected>5</option><option>8</option><option>10</option></select></label>
+            </div>
+            <button id="run-experiment" class="primary-button" type="button">Compare real retrieval <span>→</span></button>
+          </div>
+          <div id="experiment-error" class="inline-message error-message"></div>
+          <div id="experiment-results" class="experiment-results"></div>
+        </section>
+      </section>
+
+      <footer>
+        <span>Built for learning, not just answering.</span>
+        <span id="data-location"></span>
+      </footer>
+    </main>
+
+    <dialog id="chunks-dialog" class="chunks-dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">Source inspection</p>
+          <h2 id="chunks-title">Document chunks</h2>
+        </div>
+        <button id="close-dialog" class="icon-button" aria-label="Close">×</button>
+      </div>
+      <div id="chunks-content" class="chunks-content"></div>
+    </dialog>
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>
